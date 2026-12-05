@@ -18,6 +18,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/api/classes', require('./routes/classes'));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 app.use(express.static(path.join(__dirname, 'public')));
