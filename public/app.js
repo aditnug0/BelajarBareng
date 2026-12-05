@@ -73,7 +73,7 @@ const card = (c) => `<a class="item" href="#/classes/${c.id}">
 
 async function homeView(query) {
   const p = new URLSearchParams(query), q = p.get('q') || '', cat = p.get('category') || '';
-  view(`<section class="hero"><h1>Learn something from a neighbor. Teach something back.</h1>
+  view(`<section class="hero"><h1>Learn something from a friends. Teach something for a friend.</h1>
     <form id="s" class="search" role="search">
       <input name="q" value="${esc(q)}" placeholder="Search classes by name" aria-label="Search classes">
       <select name="category" aria-label="Category"><option value="">All categories</option>
