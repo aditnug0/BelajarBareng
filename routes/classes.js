@@ -34,7 +34,7 @@ const like = (s) => '%' + s.replace(/[\\%_]/g, '\\$&') + '%';
 router.use(auth);
 
 router.get('/meta', (req, res) => res.json({ categories: CATEGORIES, methods: METHODS }));
-// untuk cari
+// cari kelas
 router.get('/', async (req, res, next) => {
     try {
         const q = String(req.query.q || '').trim().slice(0, 100);
@@ -60,5 +60,45 @@ router.get('/mine/learning', async (req, res, next) => {
         const [rows] = await db.query(
             `${BASE} JOIN enrollments e ON e.class_id = c.id AND e.user_id = ? GROUP BY c.id, u.name ORDER BY c.created_at DESC`, [req.user.id]);
         res.json({ classes: rows });
+    } catch (e) { next(e); }
+});
+
+router.param('id', async (req, res, next, raw) => {
+    try {
+        const id = Number(raw);
+        if (!Number.isInteger(id)) return res.status(404).json({ error: 'Class not found.' });
+        const [rows] = await db.query(`${BASE} WHERE c.id = ? GROUP BY c.id, u.name`, [id]);
+        if (!rows.length) return res.status(404).json({ error: 'Class not found.' });
+        req.cls = rows[0];
+        next();
+    } catch (e) { next(e); }
+});
+
+router.get('/:id', async (req, res, next) => {
+    try {
+        const id = req.cls.id;
+        const [reviews] = await db.query(
+            `SELECT r.rating, r.comment, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.user_id
+       WHERE r.class_id = ? ORDER BY r.created_at DESC`, [id]);
+        const [enr] = await db.query('SELECT id FROM enrollments WHERE class_id = ? AND user_id = ?', [id, req.user.id]);
+        const [[cnt]] = await db.query('SELECT COUNT(*) AS n FROM enrollments WHERE class_id = ?', [id]);
+        const [mine] = await db.query('SELECT rating, comment FROM reviews WHERE class_id = ? AND user_id = ?', [id, req.user.id]);
+        res.json({
+            class: req.cls, reviews, isOwner: req.cls.teacher_id === req.user.id, enrolled: enr.length > 0,
+            enrollCount: cnt.n, myReview: mine[0] || null
+        });
+    } catch (e) { next(e); }
+});
+
+router.post('/', async (req, res, next) => {
+    try {
+        if (!req.user.is_verified) return res.status(403).json({ error: 'Only verified users can create classes.' });
+        const c = clean(req.body);
+        const err = validate(c);
+        if (err) return res.status(400).json({ error: err });
+        const [r] = await db.query(
+            'INSERT INTO classes (teacher_id, title, description, category, method, schedule, location) VALUES (?,?,?,?,?,?,?)',
+            [req.user.id, c.title, c.description, c.category, c.method, c.schedule, c.location]);
+        res.status(201).json({ id: r.insertId });
     } catch (e) { next(e); }
 });

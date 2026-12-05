@@ -56,7 +56,18 @@ function registerView() {
 }
 
 async function homeView(query) {
-  view(`<section class="hero"><h1>Learn something from a neighbor. Teach something back.</h1>`);
+  const p = new URLSearchParams(query), q = p.get('q') || '', cat = p.get('category') || '';
+  view(`<section class="hero"><h1>Learn something from a neighbor. Teach something back.</h1>
+    <form id="s" class="search" role="search">
+      <input name="q" value="${esc(q)}" placeholder="Search classes by name" aria-label="Search classes">
+      <select name="category" aria-label="Category"><option value="">All categories</option>
+        ${meta.categories.map((c) => `<option ${c === cat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <button class="btn" type="submit">Search classes</button></form></section>
+    <div id="list" class="list"><p class="muted">Loading classes…</p></div>`);
+  $('#s').onsubmit = (e) => { e.preventDefault(); const f = formData(e.target); go('/home?' + new URLSearchParams(f)); };
+  const { classes } = await api('/classes?' + new URLSearchParams({ q, category: cat }));
+  $('#list').innerHTML = classes.length ? classes.map(card).join('')
+    : `<p class="empty">No classes match yet. Try another keyword, or <a href="#/classes/new">create the first one</a>.</p>`;
 }
 
 async function detailView(id) {
