@@ -23,6 +23,15 @@ const view = (html) => { $('#app').innerHTML = html; };
 const formData = (form) => Object.fromEntries(new FormData(form));
 const go = (h) => { location.hash = h; };
 
+function onSubmit(sel, fn) {
+  $(sel).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button[type=submit]');
+    if (btn) btn.disabled = true;
+    try { await fn(formData(e.target), e.target); } catch (err) { toast(err.message, true); }
+    if (btn) btn.disabled = false;
+  });
+}
 
 function renderNav() {
   $('#nav').innerHTML = `<a class="brand" href="#/home">Belajar<b>Bareng</b></a>` + (me
@@ -54,6 +63,13 @@ function registerView() {
     </form><p class="muted">Already registered? <a href="#/login">Log in</a>.</p></div>`);
   onSubmit('#f', async (d) => { await api('/auth/register', { method: 'POST', body: d }); toast('Account created. Log in to continue.'); go('/login'); });
 }
+
+const card = (c) => `<a class="item" href="#/classes/${c.id}">
+  <span class="cat">${esc(c.category)}</span><h3>${esc(c.title)}</h3>
+  <p>${esc(c.description.slice(0, 140))}${c.description.length > 140 ? '…' : ''}</p>
+  <div class="meta"><span>Taught by ${esc(c.teacher_name)}</span><span>${esc(c.method)}</span><span>${esc(c.schedule)}</span>
+  <span>${stars(c.avg_rating)} ${c.review_count ? '(' + c.review_count + ')' : 'No reviews yet'}</span></div></a>`;
+
 
 async function homeView(query) {
   const p = new URLSearchParams(query), q = p.get('q') || '', cat = p.get('category') || '';

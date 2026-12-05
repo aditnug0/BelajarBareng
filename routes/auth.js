@@ -7,7 +7,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const strongPw = (p) => typeof p === 'string' && p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
 const PW_MSG = 'Password must be at least 8 characters and include a letter and a number.';
 
-// Minimal brute-force guard: 10 login attempts per IP per 15 minutes.
+// brute-force guard: 10 login attempts per IP per 15 minutes.
 const attempts = new Map();
 function limited(ip) {
   const now = Date.now();
