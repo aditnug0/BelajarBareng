@@ -102,3 +102,74 @@ router.post('/', async (req, res, next) => {
         res.status(201).json({ id: r.insertId });
     } catch (e) { next(e); }
 });
+
+
+const ownerOnly = (req, res, next) =>
+    req.cls.teacher_id === req.user.id ? next() : res.status(403).json({ error: 'Only the class creator can do this.' });
+
+router.put('/:id', ownerOnly, async (req, res, next) => {
+    try {
+        const c = clean(req.body);
+        const err = validate(c);
+        if (err) return res.status(400).json({ error: err });
+        await db.query('UPDATE classes SET title=?, description=?, category=?, method=?, schedule=?, location=? WHERE id=?',
+            [c.title, c.description, c.category, c.method, c.schedule, c.location, req.cls.id]);
+        res.json({ ok: true });
+    } catch (e) { next(e); }
+});
+
+router.delete('/:id', ownerOnly, async (req, res, next) => {
+    try {
+        await db.query('DELETE FROM classes WHERE id = ?', [req.cls.id]);
+        res.json({ ok: true });
+    } catch (e) { next(e); }
+});
+
+router.post('/:id/enroll', async (req, res, next) => {
+    try {
+        if (req.cls.teacher_id === req.user.id) return res.status(400).json({ error: 'You cannot enroll in your own class.' });
+        await db.query('INSERT INTO enrollments (class_id, user_id) VALUES (?, ?)', [req.cls.id, req.user.id]);
+        res.status(201).json({ ok: true });
+    } catch (e) {
+        if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'You are already enrolled in this class.' });
+        next(e);
+    }
+});
+
+router.delete('/:id/enroll', async (req, res, next) => {
+    try {
+        await db.query('DELETE FROM enrollments WHERE class_id = ? AND user_id = ?', [req.cls.id, req.user.id]);
+        res.json({ ok: true });
+    } catch (e) { next(e); }
+});
+
+router.post('/:id/reviews', async (req, res, next) => {
+    try {
+        const rating = Number(req.body.rating);
+        const comment = String(req.body.comment || '').trim();
+        if (req.cls.teacher_id === req.user.id) return res.status(400).json({ error: 'You cannot review your own class.' });
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ error: 'Pick a rating from 1 to 5 stars.' });
+        if (comment.length > 500) return res.status(400).json({ error: 'Comment must be 500 characters or fewer.' });
+        const [enr] = await db.query('SELECT id FROM enrollments WHERE class_id = ? AND user_id = ?', [req.cls.id, req.user.id]);
+        if (!enr.length) return res.status(403).json({ error: 'Enroll in this class before reviewing it.' });
+        await db.query(
+            'INSERT INTO reviews (class_id, user_id, rating, comment) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE rating=VALUES(rating), comment=VALUES(comment)',
+            [req.cls.id, req.user.id, rating, comment]);
+        res.status(201).json({ ok: true });
+    } catch (e) { next(e); }
+});
+
+router.post('/:id/reports', async (req, res, next) => {
+    try {
+        const reason = String(req.body.reason || '').trim();
+        if (req.cls.teacher_id === req.user.id) return res.status(400).json({ error: 'You cannot report your own class.' });
+        if (reason.length < 10 || reason.length > 500) return res.status(400).json({ error: 'Describe the problem in 10–500 characters.' });
+        await db.query('INSERT INTO reports (class_id, reporter_id, reason) VALUES (?,?,?)', [req.cls.id, req.user.id, reason]);
+        res.status(201).json({ ok: true });
+    } catch (e) {
+        if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'You have already reported this class.' });
+        next(e);
+    }
+});
+
+module.exports = router;

@@ -47,6 +47,28 @@ router.post('/login', async (req, res, next) => {
 
 router.get('/me', auth, (req, res) => res.json({ user: req.user }));
 
+router.post('/logout', (req, res) => {
+  res.clearCookie('token');
+  res.json({ ok: true });
+});
+
+router.put('/profile', auth, async (req, res, next) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const { currentPassword, newPassword } = req.body;
+    if (name.length < 2 || name.length > 60) return res.status(400).json({ error: 'Name must be 2–60 characters.' });
+    if (newPassword) {
+      if (!strongPw(newPassword)) return res.status(400).json({ error: PW_MSG });
+      const [rows] = await db.query('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
+      if (!(await bcrypt.compare(String(currentPassword || ''), rows[0].password_hash)))
+        return res.status(400).json({ error: 'Current password is incorrect.' });
+      await db.query('UPDATE users SET name = ?, password_hash = ? WHERE id = ?', [name, await bcrypt.hash(newPassword, 12), req.user.id]);
+    } else {
+      await db.query('UPDATE users SET name = ? WHERE id = ?', [name, req.user.id]);
+    }
+    res.json({ user: { ...req.user, name } });
+  } catch (e) { next(e); }
+});
 
 
 module.exports = router;
